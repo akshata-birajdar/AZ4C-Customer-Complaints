@@ -138,8 +138,8 @@ It also generates a weekly report showing the top three negative complaint theme
 **Step 1: Clone the repository**
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd AZ4C-Assignment
+git clone https://github.com/akshata-birajdar/AZ4C-Customer-Complaints.git
+cd AZ4C-Customer-Complaints
 ```
 
 **Step 2: Create and activate a virtual environment (Windows)**
