@@ -1,0 +1,229 @@
+# AZ4C Campus Assignment, Level 2: What are customers complaining about?
+
+This is a Level 2 assignment for AZ4C's campus drive. It should take **about 8 to 10 hours**, and you have
+**3 days** to submit it. You only need free tools: Python 3.10 or newer, Git and a GitHub account. An AI model is
+optional.
+
+> **Keep the `reviews` folder and its function names as they are.** Our hidden tests run your code through
+> them, so a renamed or moved folder can't be graded. Add your own files and modules around them. We grade
+> one problem: if you started another level first, delete that level's folder before you hand in.
+
+## The business
+
+TiffinRocket (a made-up company) delivers food from local restaurants. Customers leave about 2,000 reviews a
+week. Nobody has time to read them, so the same problems come back week after week: late riders, cold food,
+missing items.
+
+The operations manager wants two things:
+
+1. Every review tagged with a **theme** (what it is about) and a **sentiment** (how the customer feels).
+2. A **weekly report**: the top 3 problems this week, how many reviews complained about each, and one example
+   review for each, so she knows what to fix first.
+
+## The labels
+
+| Theme | What it means | Example |
+| --- | --- | --- |
+| `late_delivery` | The order came late | "waited 90 mins for my food" |
+| `cold_food` | The food arrived cold | "biryani was ice cold" |
+| `wrong_item` | Wrong or missing items | "ordered momos, got fries" |
+| `rude_staff` | Rude rider, restaurant or support staff | "rider shouted at me" |
+| `price` | Prices, fees, value for money | "delivery charge is more than the food" |
+| `app_issue` | The app, payments, coupons, refunds | "payment deducted but order not placed" |
+| `other` | No problem from the list: praise, "it was ok", or a different complaint (such as the taste) | "loved the dosa 😋" |
+
+Sentiment is `positive`, `negative` or `neutral`. Sarcasm counts as what the customer means:
+"great, only 90 minutes late 👏" is `late_delivery`, `negative`. When a review has two problems, the theme is the
+one the customer complains about first and most.
+
+Real reviews are messy, and yours are too: typos, Hinglish ("khana bilkul thanda tha"), emojis, sarcasm, very short
+reviews and reviews with two problems. Some reviews are honestly borderline (is "a little late but ok" neutral or
+negative?), so nobody gets 100%.
+
+## Get started
+
+```bash
+python data/generate.py --me your.email@example.com   # use the email your invitation was sent to
+pip install -r requirements.txt
+python -m pytest            # the sample tests: they fail until you write your code
+```
+
+`generate.py` makes **your own** `data/reviews.csv`: about 1,500 reviews over four weeks (a sample of the real volume). Only **600 are labelled**
+(theme and sentiment filled in); the rest are blank. The labels were made by a busy intern, so a few may be wrong.
+Please don't edit the file: we regenerate the same file from your email. If you label more reviews yourself, keep
+them in a file of your own and say so in RESEARCH.md.
+
+## Step 1: Research first (RESEARCH.md)
+
+Before you build, compare at least two of these on your labelled data, and fill in `RESEARCH.md` (one page):
+
+- **Keywords and rules**: lists of words per theme ("late", "thanda", "rude"...) and simple rules.
+- **A small trained model**: for example Naive Bayes or logistic regression on word counts (scikit-learn is fine,
+  or write it yourself).
+- **An AI model** (optional): `reviews/llm.py` is ready to call any OpenAI-compatible model, such as Ollama on
+  your laptop (free) or Azure for Students.
+
+For each one, report **theme accuracy**, **sentiment accuracy** and the **cost per 1,000 reviews** (time and money).
+Measure accuracy on labelled reviews the method did **not** learn from (keep some aside). Also say how you used the
+900 unlabelled reviews, if you did: that is part of the research.
+
+## Step 2: Build it
+
+Write the two functions in `reviews/classifier.py`. Each docstring says exactly what it must do.
+
+| Function | What it does |
+| --- | --- |
+| `classify(texts)` | One `{"theme": ..., "sentiment": ...}` per text, same order |
+| `weekly_report(reviews, week_start)` | The top 3 negative themes in that week: `[{"theme", "count", "example"}, ...]` |
+
+`from reviews import classify, weekly_report` must keep working: we call these on reviews you have never seen.
+Your code may train when it starts (from `data/reviews.csv`) or load a model file you commit. If you use an AI model,
+read the settings from the environment (`llm.py` does): we run it with our own model, so every student is scored
+the same way. Write **your own tests** in `tests/` for the cases you found tricky. We read them.
+
+Then add a small script or notebook that prints the weekly report for each week of your data.
+
+## Deliverables
+
+1. A **public GitHub repository** with your code, `RESEARCH.md` and this README.
+2. Replace "Your notes" below with: how to run your code; what was hard and how you solved it; what you would
+   improve with more time; and an honest note on **how you used AI tools** (ChatGPT, Copilot or others). Using them
+   is allowed. Be honest: it counts.
+3. A **video of at most 5 minutes** (screen and voice): run your code, show this week's report, and explain one design
+   choice in your own words (for example why you picked your method, or how you handle sarcasm). Upload it unlisted to
+   YouTube, Loom or Google Drive.
+
+Send the repository link and the video link with the submit link in your invitation email, before the deadline.
+
+## How we score
+
+| Part | Points |
+| --- | --- |
+| Hidden checks on 300 reviews you have not seen: theme accuracy (20), sentiment accuracy (15), the weekly report (15) | 50 |
+| RESEARCH.md: a fair comparison, a clear choice, honest numbers | 15 |
+| Video | 15 |
+| Code quality | 10 |
+| Your own tests | 5 |
+| README and AI note | 5 |
+
+Accuracy points come in steps, so a partial solution still earns points. Level 2 adds a bonus of 5.
+Working code you understand beats clever code you can't explain. Good luck.
+
+## Your notes
+
+## Project Notes and Implementation
+
+### 1. What I built
+
+I implemented a customer review classification system for TiffinRocket.
+
+The system identifies two things from each review:
+
+- **Theme:** The main complaint, such as late delivery, cold food, wrong items, rude staff, price, app issues, or other.
+- **Sentiment:** Whether the customer is positive, negative, or neutral.
+
+It also generates a weekly report showing the top three negative complaint themes, their counts, and one example review for each theme.
+
+### 2. Technology Used
+
+- Python
+- Pandas
+- Scikit-learn
+- TF-IDF Vectorizer
+- Logistic Regression
+- Pytest
+
+### 3. How to Run the Project
+
+**Step 1: Clone the repository**
+
+```bash
+git clone YOUR_GITHUB_REPOSITORY_URL
+cd AZ4C-Assignment
+```
+
+**Step 2: Create and activate a virtual environment (Windows)**
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+```
+
+**Step 3: Install dependencies**
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+**Step 4: Generate the dataset if it is not already present**
+
+Use the email address associated with the assignment invitation:
+
+```bash
+python data/generate.py --me your.email@example.com
+```
+
+**Step 5: Run the tests**
+
+```bash
+python -m pytest -v
+```
+
+**Step 6: Generate weekly reports**
+
+```bash
+python generate_weekly_report.py
+```
+
+### 4. Approach and Design Decisions
+
+I compared two approaches using the same 450/150 training and testing split:
+
+1. **Keyword-based approach:** Uses predefined words and rules to identify complaint themes and sentiment.
+2. **TF-IDF + Logistic Regression:** Uses text features and machine learning to classify themes and sentiment.
+
+The TF-IDF + Logistic Regression approach performed better on the held-out test data, so I selected it for the final classifier.
+
+The final classifier trains separate theme and sentiment models using all 600 labelled reviews. It uses the existing labels in weekly reports when both labels are available and predicts labels for reviews that do not have them.
+
+The 948 unlabelled reviews were not manually labelled or used as training examples.
+
+Detailed experimental results are available in `RESEARCH.md`.
+
+### 5. Challenges and How I Solved Them
+
+- **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. I used TF-IDF features to help the model learn from different word patterns.
+- **Multiple complaints:** The assignment requires selecting the main complaint. I followed the assignment's rule of prioritising the problem complained about first and most.
+- **Weekly filtering:** I implemented date-based filtering to include the seven-day reporting period.
+- **Reliable output:** I added custom tests for empty input, weekly filtering, existing labels, sorting, and other important cases.
+
+### 6. What I Would Improve
+
+With more time, I would:
+
+- Improve Hinglish and spelling-variation handling.
+- Add more labelled examples for underrepresented themes.
+- Explore advanced text-classification models.
+- Improve sarcasm detection and handling of multiple complaints.
+- Evaluate the final model on a larger, independently labelled dataset.
+
+### 7. Testing
+
+The project currently passes all 14 tests:
+
+- 4 original starter tests.
+- 10 additional custom tests.
+
+Run them using:
+
+```bash
+python -m pytest -v
+```
+
+### 8. AI Tools Usage
+
+I used ChatGPT and Cursor AI as development assistants during this assignment. They helped me understand the requirements, explore implementation approaches, draft and improve code, identify possible edge cases, and prepare documentation and tests.
+
+I ran the code locally, checked the outputs, executed the tests, and reviewed the implementation. AI tools were used for assistance, not as a replacement for testing and understanding the solution.
+
+
