@@ -154,7 +154,7 @@ python -m venv venv
 python -m pip install -r requirements.txt
 ```
 
-**Step 4: Generate the dataset if it is not already present**
+**Step 4: Generate the dataset (required: the data file is not stored in the repo).**
 
 Use the email address associated with the assignment invitation:
 
