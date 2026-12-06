@@ -10,9 +10,6 @@ from datetime import date, timedelta
 
 from reviews import load_reviews, weekly_report
 
-# Review text can include emoji. This keeps the printout readable on Windows.
-sys.stdout.reconfigure(encoding="utf-8")
-
 
 def monday_of(day: date) -> date:
     """Return the Monday of the week that contains this date.
@@ -57,8 +54,11 @@ def print_week(week_start: str, report: list[dict]) -> None:
 
 def main() -> None:
     """Load every review, then print a report for each week in the data."""
-    reviews = load_reviews()
+    # Review text can include emoji. This keeps the printout readable on Windows.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
 
+    reviews = load_reviews()
     for week_start in week_starts(reviews):
         report = weekly_report(reviews, week_start)
         print_week(week_start, report)
