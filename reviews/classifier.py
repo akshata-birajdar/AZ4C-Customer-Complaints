@@ -105,7 +105,15 @@ def _get_models():
         return train_models(load_reviews())
 
     if MODEL_FILE.exists():
-        return joblib.load(MODEL_FILE)
+        try:
+            return joblib.load(MODEL_FILE)
+        except Exception as error:
+            raise RuntimeError(
+                f"Could not load the saved model {MODEL_FILE}: {error}. "
+                "It was probably saved with a different scikit-learn version. "
+                "Run `python data/generate.py --me your.email@example.com` "
+                "or re-create it with `python train_model.py`."
+            ) from error
 
     raise FileNotFoundError(
         f"{DATA} not found and no saved model at {MODEL_FILE}. "

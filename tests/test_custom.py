@@ -349,3 +349,20 @@ def test_weekly_report_asks_the_model_when_a_saved_label_is_invalid(monkeypatch)
 def test_weekly_report_rejects_a_bad_week_start():
     with pytest.raises(ValueError):
         weekly_report([], "next monday")
+
+
+
+def test_unreadable_saved_model_gives_a_clear_error(monkeypatch, tmp_path):
+    """With no CSV and a broken model file, the error says what to do."""
+    from reviews import classifier as module
+
+    broken = tmp_path / "broken.joblib"
+    broken.write_text("this is not a model")
+    monkeypatch.setattr(module, "DATA", tmp_path / "missing.csv")
+    monkeypatch.setattr(module, "MODEL_FILE", broken)
+    module._get_models.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="Could not load the saved model"):
+            module.classify(["late"])
+    finally:
+        module._get_models.cache_clear()
