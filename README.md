@@ -204,7 +204,9 @@ Detailed experimental results are available in `RESEARCH.md`.
 - **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. My first model (words only) learned just the spellings it saw in the 600 labelled reviews, so "thandaa" meant nothing to it. I added character n-grams, which raised theme accuracy in cross-validation from 89.0% to 91.8%. I did not measure typos, Hinglish or sarcasm as separate groups; I only have a few unit tests for them, so I still treat them as weaknesses.
 - **Too little test data:** 150 test reviews moves in steps of 0.67 points, so I added 5-fold cross-validation and stopped treating differences under about 3 points as real.
 - **Multiple complaints:** The assignment requires selecting the main complaint. I followed the assignment's rule of prioritising the problem complained about first and most.
-- **Weekly filtering:** I implemented date-based filtering to include the seven-day reporting period.
+- **Weekly filtering and messy input:** The report uses the seven days starting on the given date. It tidies saved
+  labels (spaces, capitals), falls back to the model when a saved label is invalid, accepts dates with a time
+  after them and skips reviews with no readable date or text instead of crashing.
 - **Reliable output:** I added custom tests for empty input, weekly filtering, existing labels, sorting, and other important cases.
 
 ### 6. What I Would Improve
