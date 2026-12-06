@@ -128,8 +128,9 @@ It also generates a weekly report showing the top three negative complaint theme
 
 - Python
 - Scikit-learn
-- TF-IDF Vectorizer
+- TF-IDF on words and on characters (typo-friendly)
 - Logistic Regression
+- Joblib (a saved copy of the trained models, used only if the CSV is missing)
 - Pytest
 
 ### 3. How to Run the Project
@@ -174,24 +175,34 @@ python -m pytest -v
 python generate_weekly_report.py
 ```
 
+**Optional**
+
+```bash
+python research_experiment.py   # reproduces every number in RESEARCH.md
+python train_model.py           # refreshes models/classifier.joblib (the fallback copy)
+```
+
 ### 4. Approach and Design Decisions
 
-I compared two approaches using the same 450/150 training and testing split:
+I compared four approaches (full numbers in `RESEARCH.md`), measured on reviews the method had not learned from, using both a 450/150 split and 5-fold cross-validation:
 
-1. **Keyword-based approach:** Uses predefined words and rules to identify complaint themes and sentiment.
-2. **TF-IDF + Logistic Regression:** Uses text features and machine learning to classify themes and sentiment.
+1. **Keywords and rules:** hand-written word lists. Theme accuracy about 69 to 71%.
+2. **TF-IDF words + Logistic Regression:** about 89% theme and 89% sentiment.
+3. **TF-IDF words + characters + Logistic Regression (chosen):** about 92% theme and 89% sentiment in cross-validation. The character features let "thandaa" or "latee" share signal with "thanda" or "late".
+4. **Approach 3 plus self-training on the unlabelled reviews:** no clear gain, so I did not adopt it.
 
-The TF-IDF + Logistic Regression approach performed better on the held-out test data, so I selected it for the final classifier.
+The test set is small (150 reviews), so differences under about 3 points are noise. I chose approach 3 because it was the best or tied-best model that is still simple to explain.
 
-The final classifier trains separate theme and sentiment models using all 600 labelled reviews. It uses the existing labels in weekly reports when both labels are available and predicts labels for reviews that do not have them.
+The final classifier trains separate theme and sentiment models on all 600 labelled reviews. It uses the existing labels in weekly reports when both are present and predicts labels for reviews that lack them. If `data/reviews.csv` is missing, it loads the committed `models/classifier.joblib` instead.
 
-The 948 unlabelled reviews were not manually labelled or used as training examples.
+The 948 unlabelled reviews were not hand-labelled and are not used by the final model; they were only used in the self-training experiment.
 
 Detailed experimental results are available in `RESEARCH.md`.
 
 ### 5. Challenges and How I Solved Them
 
-- **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. My model does not handle these in any special way: TF-IDF with word pairs only learns the spellings it sees in the 600 labelled reviews. I did not measure how well it handles typos, Hinglish or sarcasm separately, so I treat them as known weaknesses.
+- **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. My first model (words only) learned just the spellings it saw in the 600 labelled reviews, so "thandaa" meant nothing to it. I added character n-grams, which raised theme accuracy in cross-validation from 89.0% to 91.8%. I did not measure typos, Hinglish or sarcasm as separate groups; I only have a few unit tests for them, so I still treat them as weaknesses.
+- **Too little test data:** 150 test reviews moves in steps of 0.67 points, so I added 5-fold cross-validation and stopped treating differences under about 3 points as real.
 - **Multiple complaints:** The assignment requires selecting the main complaint. I followed the assignment's rule of prioritising the problem complained about first and most.
 - **Weekly filtering:** I implemented date-based filtering to include the seven-day reporting period.
 - **Reliable output:** I added custom tests for empty input, weekly filtering, existing labels, sorting, and other important cases.
@@ -200,7 +211,8 @@ Detailed experimental results are available in `RESEARCH.md`.
 
 With more time, I would:
 
-- Improve Hinglish and spelling-variation handling.
+- Build a small hand-checked test set for Hinglish, typos and sarcasm, and score each group separately.
+- Re-check the noisy intern labels (find reviews where the model confidently disagrees with the label).
 - Add more labelled examples for underrepresented themes.
 - Explore advanced text-classification models.
 - Improve sarcasm detection and handling of multiple complaints.
@@ -208,10 +220,10 @@ With more time, I would:
 
 ### 7. Testing
 
-The project currently passes all 23 test cases:
+The project currently passes all 27 test cases:
 
 - 4 original starter tests.
-- 19 custom test cases (11 test functions, some of them parametrized).
+- 23 custom test cases (14 test functions, some of them parametrized). They cover empty input, sarcasm, Hinglish, misspellings, two-problem reviews, weekly filtering and ordering, existing labels, and the saved-model fallback.
 
 Run them using:
 
@@ -222,6 +234,8 @@ python -m pytest -v
 ### 8. AI Tools Usage
 
 I used ChatGPT and Cursor AI as development assistants during this assignment. They helped me understand the requirements, explore implementation approaches, draft and improve code, identify possible edge cases, and prepare documentation and tests.
+
+In a later round I also used Claude (Anthropic) to review the code. It suggested the character n-gram features, cross-validation, the self-training experiment, the saved-model fallback and the extra tests, and helped rewrite `RESEARCH.md`. I re-ran the experiment and the tests and checked that every number in `RESEARCH.md` matches the script output.
 
 I ran the code locally, checked the outputs, executed the tests, and reviewed the implementation. AI tools were used for assistance, not as a replacement for testing and understanding the solution.
 

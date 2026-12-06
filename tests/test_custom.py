@@ -251,3 +251,59 @@ def test_weekly_report_uses_existing_labels_without_reclassification(monkeypatch
         {"theme": "price", "count": 1, "example": "the biryani was ice cold"},
     ]
     assert seen == [["please look at this unlabelled one"]]
+
+
+@pytest.mark.parametrize(
+    ("text", "theme"),
+    [
+        ("khana bilkul thandaa tha", "cold_food"),
+        ("delivry was very latee", "late_delivery"),
+    ],
+)
+def test_classify_handles_misspelt_words(text, theme):
+    """Spelling variants still reach the right theme.
+
+    "thandaa" and "latee" are not in the training data as written. The
+    character n-gram features share letters with "thanda" and "late", so
+    the model should still pick the right theme.
+    """
+    assert classify([text])[0]["theme"] == theme
+
+
+def test_classify_falls_back_to_the_saved_model_without_the_csv(monkeypatch):
+    """If data/reviews.csv is missing, models/classifier.joblib is used.
+
+    This protects against a machine where the CSV was never generated.
+    The model cache is cleared before and after, so other tests are not
+    affected by the pretend-missing file.
+    """
+    from pathlib import Path
+
+    from reviews import classifier
+
+    classifier._get_models.cache_clear()
+    monkeypatch.setattr(classifier, "DATA", Path("does_not_exist.csv"))
+
+    try:
+        got = classify(["the biryani was ice cold"])
+    finally:
+        classifier._get_models.cache_clear()
+
+    assert got == [{"theme": "cold_food", "sentiment": "negative"}]
+
+
+def test_classify_without_csv_or_saved_model_explains_what_to_do(monkeypatch):
+    """With neither the CSV nor the saved model, the error says how to fix it."""
+    from pathlib import Path
+
+    from reviews import classifier
+
+    classifier._get_models.cache_clear()
+    monkeypatch.setattr(classifier, "DATA", Path("does_not_exist.csv"))
+    monkeypatch.setattr(classifier, "MODEL_FILE", Path("no_model.joblib"))
+
+    try:
+        with pytest.raises(FileNotFoundError, match="generate.py"):
+            classify(["anything"])
+    finally:
+        classifier._get_models.cache_clear()

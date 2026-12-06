@@ -11,7 +11,8 @@ from pathlib import Path
 from functools import lru_cache
 from datetime import date, timedelta
 
-from sklearn.pipeline import Pipeline
+import joblib
+from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
@@ -30,6 +31,10 @@ SENTIMENTS = ("positive", "negative", "neutral")
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "reviews.csv"
 
+# A pre-trained copy of the two models, used only if reviews.csv is missing.
+# Create it with `python train_model.py`.
+MODEL_FILE = Path(__file__).resolve().parents[1] / "models" / "classifier.joblib"
+
 
 def load_reviews(path: str | Path = DATA) -> list[dict]:
     """Load every review from reviews.csv."""
@@ -37,18 +42,48 @@ def load_reviews(path: str | Path = DATA) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-@lru_cache(maxsize=1)
-def _get_models():
-    """Train and cache theme and sentiment models."""
+def build_pipeline() -> Pipeline:
+    """TF-IDF on words and on characters, then logistic regression.
 
-    rows = load_reviews()
+    Word features learn the usual vocabulary ("late", "cold", "rude").
+    Character n-grams (2 to 5 letters inside words) also give partial
+    credit to typos and spelling variants such as "thanda", "thandaa",
+    "dinnr", which plain word features treat as unrelated tokens.
+    """
+    features = FeatureUnion([
+        ("words", TfidfVectorizer(
+            lowercase=True,
+            ngram_range=(1, 2),
+            sublinear_tf=True,
+        )),
+        ("chars", TfidfVectorizer(
+            lowercase=True,
+            analyzer="char_wb",
+            ngram_range=(2, 5),
+            sublinear_tf=True,
+        )),
+    ])
+    return Pipeline([
+        ("features", features),
+        ("classifier", LogisticRegression(
+            C=5,
+            max_iter=2000,
+            class_weight="balanced",
+        )),
+    ])
 
-    # Keep only reviews that have both valid labels.
-    labelled = [
+
+def labelled_rows(rows: list[dict]) -> list[dict]:
+    """Keep only reviews that have both a valid theme and a valid sentiment."""
+    return [
         row for row in rows
-        if row["theme"] in THEMES
-        and row["sentiment"] in SENTIMENTS
+        if row["theme"] in THEMES and row["sentiment"] in SENTIMENTS
     ]
+
+
+def train_models(rows: list[dict]):
+    """Fit one theme model and one sentiment model on the labelled rows."""
+    labelled = labelled_rows(rows)
 
     if not labelled:
         raise ValueError(
@@ -56,37 +91,27 @@ def _get_models():
         )
 
     texts = [row["text"] for row in labelled]
-    themes = [row["theme"] for row in labelled]
-    sentiments = [row["sentiment"] for row in labelled]
 
-    # Create a TF-IDF + Logistic Regression pipeline.
-    def create_model():
-        return Pipeline([
-            (
-                "tfidf",
-                TfidfVectorizer(
-                    lowercase=True,
-                    ngram_range=(1, 2),
-                    sublinear_tf=True
-                )
-            ),
-            (
-                "classifier",
-                LogisticRegression(
-                    max_iter=1000,
-                    class_weight="balanced"
-                )
-            )
-        ])
-
-    # Train separate models for theme and sentiment.
-    theme_model = create_model()
-    sentiment_model = create_model()
-
-    theme_model.fit(texts, themes)
-    sentiment_model.fit(texts, sentiments)
-
+    theme_model = build_pipeline().fit(texts, [r["theme"] for r in labelled])
+    sentiment_model = build_pipeline().fit(
+        texts, [r["sentiment"] for r in labelled]
+    )
     return theme_model, sentiment_model
+
+
+@lru_cache(maxsize=1)
+def _get_models():
+    """Train (or load) the theme and sentiment models, once per process."""
+    if DATA.exists():
+        return train_models(load_reviews())
+
+    if MODEL_FILE.exists():
+        return joblib.load(MODEL_FILE)
+
+    raise FileNotFoundError(
+        f"{DATA} not found and no saved model at {MODEL_FILE}. "
+        "Run: python data/generate.py --me your.email@example.com"
+    )
 
 
 def classify(texts: list[str]) -> list[dict]:

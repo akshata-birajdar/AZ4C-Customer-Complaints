@@ -1,126 +1,153 @@
+"""Compare ways to label reviews, using only labelled reviews as the answer key.
 
-import csv
+Methods
+  A. Keywords and rules        (keyword_baseline.py, no training)
+  B. TF-IDF words + LogReg     (the first model I built)
+  C. TF-IDF words+chars + LogReg  (the model in reviews/classifier.py)
+  D. C plus self-training on the unlabelled reviews
+
+Two ways of measuring, both on reviews a method did not learn from:
+  1. The original single split: 450 train / 150 test (random_state=42).
+  2. 5-fold stratified cross-validation over all 600 labelled reviews.
+     Each score is the mean over 5 test folds, with the spread shown as +-.
+
+Self-training (D): fit C on the training fold, label the unlabelled reviews,
+keep predictions with confidence >= THRESHOLD, then refit on real + pseudo
+labels. The test fold is never used for any of this.
+
+Run:  python research_experiment.py
+"""
+
 import time
 
-from sklearn.model_selection import train_test_split
-from sklearn.pipeline import Pipeline
+import numpy as np
+from sklearn.base import clone
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score
+from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.pipeline import Pipeline
+
+import keyword_baseline
+from reviews.classifier import build_pipeline, labelled_rows, load_reviews
+
+THRESHOLD = 0.80
+SEED = 42
 
 
-# 1. Load labelled reviews
-with open("data/reviews.csv", encoding="utf-8", newline="") as file:
-    rows = list(csv.DictReader(file))
-
-labelled = [
-    row for row in rows
-    if row["theme"] and row["sentiment"]
-]
-
-texts = [row["text"] for row in labelled]
-themes = [row["theme"] for row in labelled]
-sentiments = [row["sentiment"] for row in labelled]
-
-print("Total labelled reviews:", len(texts))
-
-
-# 2. Split data into training and testing
-(
-    X_train, X_test,
-    theme_train, theme_test,
-    sentiment_train, sentiment_test
-) = train_test_split(
-    texts,
-    themes,
-    sentiments,
-    test_size=0.25,
-    random_state=42,
-    stratify=themes
-)
-
-print("Training reviews:", len(X_train))
-print("Testing reviews:", len(X_test))
-
-
-# 3. Build two machine learning models
-def create_model():
+def words_only_pipeline():
     return Pipeline([
-        ("tfidf", TfidfVectorizer(
-            lowercase=True,
-            ngram_range=(1, 2),
-            sublinear_tf=True
-        )),
-        ("classifier", LogisticRegression(
-            max_iter=1000,
-            class_weight="balanced"
-        ))
+        ("tfidf", TfidfVectorizer(lowercase=True, ngram_range=(1, 2), sublinear_tf=True)),
+        ("classifier", LogisticRegression(max_iter=1000, class_weight="balanced")),
     ])
 
 
-theme_model = create_model()
-sentiment_model = create_model()
+def fit_predict_plain(make, X_train, y_train, X_test, **_):
+    return make().fit(X_train, y_train).predict(X_test)
 
 
-# 4. Train models
-start = time.perf_counter()
-
-theme_model.fit(X_train, theme_train)
-sentiment_model.fit(X_train, sentiment_train)
-
-training_time = time.perf_counter() - start
-
-
-# 5. Predict unseen reviews
-start = time.perf_counter()
-
-theme_predictions = theme_model.predict(X_test)
-sentiment_predictions = sentiment_model.predict(X_test)
-
-prediction_time = time.perf_counter() - start
+def fit_predict_self_train(make, X_train, y_train, X_test, unlabelled=()):
+    model = make().fit(X_train, y_train)
+    proba = model.predict_proba(list(unlabelled))
+    keep = proba.max(axis=1) >= THRESHOLD
+    extra_X = [t for t, k in zip(unlabelled, keep) if k]
+    extra_y = model.classes_[proba.argmax(axis=1)][keep]
+    again = make().fit(list(X_train) + extra_X, list(y_train) + list(extra_y))
+    fit_predict_self_train.last_kept = int(keep.sum())
+    return again.predict(X_test)
 
 
-# 6. Calculate accuracy
-print("\n========== MACHINE LEARNING RESULTS ==========")
-
-print(
-    "Theme accuracy:",
-    round(accuracy_score(theme_test, theme_predictions), 4)
-)
-
-print(
-    "Theme macro F1:",
-    round(f1_score(theme_test, theme_predictions, average="macro"), 4)
-)
-
-print(
-    "Sentiment accuracy:",
-    round(accuracy_score(sentiment_test, sentiment_predictions), 4)
-)
-
-print(
-    "Sentiment macro F1:",
-    round(f1_score(sentiment_test, sentiment_predictions, average="macro"), 4)
-)
+def keyword_predict(label):
+    fn = keyword_baseline.predict_theme if label == "theme" else keyword_baseline.predict_sentiment
+    return lambda make, X_train, y_train, X_test, **_: [fn(t) for t in X_test]
 
 
-# 7. Calculate local processing time
-seconds_per_1000 = prediction_time / len(X_test) * 1000
-
-print("\n========== COST ESTIMATE ==========")
-print("Training time:", round(training_time, 4), "seconds")
-print("Prediction time:", round(prediction_time, 4), "seconds")
-print("Estimated inference time per 1000 reviews:",
-      round(seconds_per_1000, 4), "seconds")
-print("External API cost: ₹0 (local model)")
+def score(y_true, y_pred):
+    return (accuracy_score(y_true, y_pred),
+            f1_score(y_true, y_pred, average="macro"))
 
 
-# 8. Display sample predictions
-print("\n========== SAMPLE PREDICTIONS ==========")
+def main():
+    rows = load_reviews()
+    lab = labelled_rows(rows)
+    unlabelled = [r["text"] for r in rows if not (r["theme"] and r["sentiment"])]
+    X = np.array([r["text"] for r in lab], dtype=object)
+    print(f"{len(rows)} reviews: {len(lab)} labelled, {len(unlabelled)} unlabelled\n")
 
-for i in range(min(10, len(X_test))):
-    print("\nReview:", X_test[i])
-    print("Actual theme:", theme_test[i])
-    print("Predicted theme:", theme_predictions[i])
-    print("Actual sentiment:", sentiment_test[i])
-    print("Predicted sentiment:", sentiment_predictions[i])
+    methods = {
+        "A keywords":            (None, keyword_predict),
+        "B words+LogReg":        (words_only_pipeline, lambda _l: fit_predict_plain),
+        "C words+chars+LogReg":  (build_pipeline, lambda _l: fit_predict_plain),
+        "D C + self-training":   (build_pipeline, lambda _l: fit_predict_self_train),
+    }
+
+    for label in ("theme", "sentiment"):
+        y = np.array([r[label] for r in lab])
+        print(f"===== {label.upper()} =====")
+        print(f"{'method':<24}{'split acc':>10}{'split F1':>10}"
+              f"{'CV acc':>10}{'  +-':>7}{'CV F1':>8}")
+
+        idx = np.arange(len(X))
+        tr, te = train_test_split(idx, test_size=0.25, random_state=SEED,
+                                  stratify=[r["theme"] for r in lab])
+        folds = list(StratifiedKFold(5, shuffle=True, random_state=SEED).split(X, y))
+
+        for name, (make, runner_factory) in methods.items():
+            run = runner_factory(label)
+
+            pred = run(make, X[tr], y[tr], X[te], unlabelled=unlabelled)
+            split_acc, split_f1 = score(y[te], pred)
+
+            accs, f1s = [], []
+            for a, b in folds:
+                p = run(make, X[a], y[a], X[b], unlabelled=unlabelled)
+                acc, f1 = score(y[b], p)
+                accs.append(acc)
+                f1s.append(f1)
+
+            print(f"{name:<24}{split_acc:>10.2%}{split_f1:>10.3f}"
+                  f"{np.mean(accs):>10.2%}{np.std(accs):>7.1%}{np.mean(f1s):>8.3f}")
+        print()
+
+    print_cost(X, [r["theme"] for r in lab], unlabelled)
+
+
+def print_cost(X, themes, unlabelled):
+    """Prediction time per 1,000 reviews, measured on the 150-review test split.
+
+    Training time is shown too, because the models train when the program
+    starts. Self-training (D) costs one extra fit and one extra scoring pass
+    over the unlabelled reviews, but predicts exactly like C afterwards.
+    """
+    tr, te = train_test_split(np.arange(len(X)), test_size=0.25,
+                              random_state=SEED, stratify=themes)
+    print("===== COST (theme model, 450 train / 150 test) =====")
+    print(f"{'method':<24}{'train s':>9}{'predict s/1000':>16}{'API cost':>10}")
+
+    t0 = time.perf_counter()
+    for text in X[te]:
+        keyword_baseline.predict_theme(text)
+    print(f"{'A keywords':<24}{0:>9.2f}"
+          f"{(time.perf_counter() - t0) / len(te) * 1000:>16.4f}{'Rs 0':>10}")
+
+    for name, make in [("B words+LogReg", words_only_pipeline),
+                       ("C words+chars+LogReg", build_pipeline)]:
+        t0 = time.perf_counter()
+        model = make().fit(X[tr], np.array(themes)[tr])
+        train_s = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        model.predict(X[te])
+        pred_s = (time.perf_counter() - t0) / len(te) * 1000
+        print(f"{name:<24}{train_s:>9.2f}{pred_s:>16.4f}{'Rs 0':>10}")
+
+    t0 = time.perf_counter()
+    fit_predict_self_train(build_pipeline, X[tr], np.array(themes)[tr], X[te],
+                           unlabelled=unlabelled)
+    print(f"{'D C + self-training':<24}{time.perf_counter() - t0:>9.2f}"
+          f"{'same as C':>16}{'Rs 0':>10}")
+    print(f"\n(D kept {fit_predict_self_train.last_kept} of {len(unlabelled)} "
+          f"unlabelled reviews at confidence >= {THRESHOLD})")
+
+
+if __name__ == "__main__":
+    main()

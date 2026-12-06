@@ -2,57 +2,77 @@
 
 ## 1. What I compared
 
-I compared two ways to assign a theme and a sentiment to a customer review.
+I compared four ways to give a review a theme and a sentiment. Every score below comes from reviews the method did **not** learn from.
 
-**Keyword and rules.** This approach uses lists of words and short phrases written in advance. Each theme has its own list, covering ideas such as lateness, cold food, price, and rude staff. Other lists mark positive, negative, and neutral tone. The theme is the one whose phrase appears first in the review. If none of the theme phrases appear, the theme is `other`. This approach has no training step.
+| Label | Method | How it works |
+|---|---|---|
+| A | Keywords and rules | Hand-written phrase lists per theme and per tone. The theme is the first phrase found; otherwise `other`. No training. |
+| B | TF-IDF words + Logistic Regression | Counts words and word pairs, weights rare-but-telling words higher, then a linear classifier. One model for theme, one for sentiment. |
+| C | TF-IDF words **and characters** + Logistic Regression | B plus letter groups of 2 to 5 characters inside each word, so "thandaa" or "dinnr" share features with "thanda" or "dinner". This is the shipped model. |
+| D | C + self-training on the 948 unlabelled reviews | Fit C, label the unlabelled reviews, keep predictions with confidence of at least 0.80, refit on real plus pseudo labels. |
 
-**TF-IDF + Logistic Regression.** TF-IDF turns the review into numbers. Words and word pairs that help tell reviews apart count for more, and words that show up everywhere count for less. Logistic Regression uses those numbers to pick a label. I trained two models of this kind: one for theme and one for sentiment. Both run on this computer. Neither calls an external AI service.
+I did not try an AI model (LLM). Everything runs on my laptop, so the cost is time only.
 
-### Train-test split
+**Data.** 1,548 reviews: 600 labelled (theme and sentiment), 948 unlabelled. The labels came from an intern, so a few may be wrong; I did not correct them, which puts a ceiling on every accuracy figure below.
 
-The dataset has 1,548 reviews. 600 of them have both a theme and a sentiment. The other 948 are unlabelled. Only the 600 labelled reviews were used to compare the two approaches.
+**Two ways of measuring** (code: `research_experiment.py`):
 
-Those 600 reviews were split once into 450 training reviews (75%) and 150 test reviews (25%), using `random_state=42`. The split was stratified by theme. Both approaches were scored on that same set of 150 test reviews. In this experiment, the logistic regression models were fit only on the 450 training reviews.
+1. **One split**: 450 train / 150 test, stratified by theme, `random_state=42`. This is what I first used.
+2. **5-fold cross-validation** over all 600 labelled reviews. Every review is tested once by a model that never saw it. I report the mean, and the standard deviation across folds (`±`).
 
-### Evaluation metrics
+I added the second because 150 test reviews is small: one review is 0.67 points, and the folds themselves vary by 2 to 3 points. **Differences smaller than about 3 points between two methods should be read as noise.**
 
-Accuracy is the share of the 150 test reviews where the predicted label matched the saved label. I calculated it separately for theme and for sentiment.
+## 2. Results
 
-Macro F1 scores each class on its own, then averages those scores. A rare theme counts as much as a common one. I report macro F1 separately for theme and for sentiment.
+**Theme**
 
-Prediction time per 1,000 reviews is scaled from the time taken to predict the 150 test reviews. External API cost is the money charged by an outside model service.
+| Method | Split accuracy | Split macro F1 | CV accuracy (±) | CV macro F1 |
+|---|---:|---:|---:|---:|
+| A Keywords | 70.67% | 0.655 | 69.00% (±1.9) | 0.641 |
+| B Words + LogReg | 88.67% | 0.863 | 89.00% (±2.7) | 0.871 |
+| C Words + chars + LogReg | 90.00% | 0.879 | 91.83% (±2.3) | 0.894 |
+| D C + self-training | 88.67% | 0.866 | 92.00% (±3.0) | 0.899 |
 
-## 2. Comparison
+**Sentiment**
 
-| Approach | Theme accuracy | Theme macro F1 | Sentiment accuracy | Sentiment macro F1 | Time per 1,000 reviews | External API cost |
-|---|---:|---:|---:|---:|---:|---:|
-| Keywords and rules | 70.67% | 0.6549 | 67.33% | 0.6509 | 0.0271 seconds | ₹0 |
-| TF-IDF + Logistic Regression | 88.67% | 0.8631 | 87.33% | 0.8436 | 0.0902 seconds | ₹0 |
+| Method | Split accuracy | Split macro F1 | CV accuracy (±) | CV macro F1 |
+|---|---:|---:|---:|---:|
+| A Keywords | 67.33% | 0.651 | 64.33% (±3.0) | 0.601 |
+| B Words + LogReg | 87.33% | 0.844 | 89.00% (±2.7) | 0.860 |
+| C Words + chars + LogReg | 86.00% | 0.832 | 89.17% (±1.5) | 0.859 |
+| D C + self-training | 86.00% | 0.832 | 91.00% (±1.2) | 0.882 |
 
-These figures describe the shared experiment only. They are not a score for the final weekly-report model, which is trained later on all 600 labelled reviews.
+**Cost per 1,000 reviews** (measured on the 150-review test set; timings change a little from run to run):
 
-Keywords and rules are the faster option, at 0.0271 seconds per 1,000 reviews. TF-IDF + Logistic Regression takes 0.0902 seconds per 1,000 reviews. Both have an external API cost of ₹0. The machine-learning results are higher on every accuracy and macro F1 number in the table: theme accuracy 88.67% against 70.67%, theme macro F1 0.8631 against 0.6549, sentiment accuracy 87.33% against 67.33%, and sentiment macro F1 0.8436 against 0.6509.
+| Method | Training time | Prediction time per 1,000 reviews | Money |
+|---|---:|---:|---:|
+| A Keywords | none | about 0.006 s | ₹0 |
+| B Words + LogReg | 0.02 s | about 0.013 s | ₹0 |
+| C Words + chars + LogReg | 0.17 s | about 0.09 s | ₹0 |
+| D C + self-training | 0.41 s | same as C | ₹0 |
 
 ## 3. What I chose and why
 
-I selected TF-IDF + Logistic Regression for the classifier. On the 150 held-out reviews it was more accurate, and its macro F1 was higher, for both theme and sentiment. The extra prediction time is still a fraction of a second per 1,000 reviews, and the external API cost stays ₹0. That is a better trade-off for a weekly batch of reviews than the faster keyword rules, which miss more of the saved labels.
+I ship **C (words + characters + Logistic Regression)**.
 
-## 4. Labels and the final model
+- Keywords (A) are clearly worse: about 20 points lower on both labels in every measurement. They are fast, but the speed is not needed for a weekly batch.
+- C beats B on theme in both measurements (+1.3 on the split, +2.8 in cross-validation) and ties it on sentiment. The theme gain is small and close to the noise level, but it points the same way twice, and it is the change aimed at the weakness I can see in the data (misspellings and Hinglish spellings). It costs about 0.08 seconds more per 1,000 reviews.
+- **Self-training (D) is not adopted.** Theme is unchanged (92.00% against 91.83%). Sentiment rises by 1.8 points in cross-validation (91.00% against 89.17%), but on the single split D is no better than C. One result is inside the noise, and the other shows no gain, so I cannot claim it helps. It also adds a second training step to explain. It is the first thing I would test again with more labelled data.
 
-The experiment and the final program are different training runs.
+## 4. How I used the 948 unlabelled reviews
 
-The comparison in sections 1 and 2 trained on 450 labelled reviews and evaluated on 150 labelled reviews. The final classifier trains on all 600 labelled reviews. It then predicts a theme and a sentiment when a weekly report meets a review that does not already have both labels.
+Only in experiment D, and only as pseudo-labelled extra training data (404 of 948 passed the 0.80 confidence bar for the theme model in the last run). They are never used to measure accuracy, and the shipped model trains on the 600 labelled reviews alone. At report time a review that already has both labels keeps them; a review missing either label gets the model's prediction.
 
-The 948 unlabelled reviews are not given new hand-written labels, and they are not used as training examples. They stay unlabelled in the dataset. During a weekly report, a review that already has a theme and a sentiment keeps those saved labels. A review missing either label is sent to the final model, which fills in the prediction. Using that program on this dataset produced a weekly report for four weeks. All 14 tests passed.
+## 5. The final model versus the experiments
 
-## 5. Where it goes wrong
+The scores above come from models trained on 450 reviews (split) or 480 reviews (each CV fold). The shipped model trains on all 600, so it should be about as good as or slightly better than the cross-validation figures. I have no score on a separate hand-checked set, so treat 91 to 92% theme and 89% sentiment as estimates for similar data, not a promise.
 
-The scores above are overall results on the 150 test reviews. They are not a separate test of the cases below. I did not run an extra experiment on these cases.
+## 6. Where it goes wrong
 
-- **Hinglish.** Reviews mix Hindi and English, as in "bahut mehenga hai" or "rider ne badtameezi ki". Keyword rules miss a phrase that is not on their lists. TF-IDF can also give a rare spelling little weight.
-- **Spelling variations.** Typos and stretched spellings often fail an exact keyword match. The same change makes the text look like a different feature to TF-IDF.
-- **Sarcasm.** A sentence such as "great, only 90 minutes late" uses a positive word for a complaint. Those positive words can draw both the word lists and the learned model away from the complaint.
+I did **not** run a separate test per problem type. The scores above are overall. From reading the keyword baseline's mistakes and probing the final model with a handful of sentences:
 
-## 6. One number that shows it works
-
-On the 150 held-out reviews, TF-IDF + Logistic Regression reached 88.67% theme accuracy and 87.33% sentiment accuracy. Those two results come from the experiment that trained on 450 labelled reviews and tested on 150 labelled reviews. They are not scores for the final weekly-report model, which is trained on all 600 labelled reviews.
+- **Hinglish and spelling variants.** Keyword lists miss any phrase not on the list. Character features help with small spelling changes ("thandaa", "latee"), but a Hindi word never seen in training still gets no signal. Two unit tests cover the cases I checked.
+- **Sarcasm** ("great, only 90 minutes late 👏"). The final model gets this one right, but I tested only a few sentences. I do not know how it does on sarcasm in general.
+- **Two problems in one review.** The rule is "the one complained about first and most". The model has no notion of order, only which words are strongly linked to a theme, so it can pick the second problem.
+- **Borderline sentiment** ("a little late but ok") is a coin flip even for people, and noisy intern labels make it worse.
+- **Small classes.** `rude_staff` (39 labelled) and `late_delivery` (51) have the fewest examples. `class_weight="balanced"` helps, but these are the themes most likely to be wrong.
