@@ -66,6 +66,9 @@ Only in experiment D, and only as pseudo-labelled extra training data (404 of 94
 ## 5. The final model versus the experiments
 
 The scores above come from models trained on 450 reviews (split) or 480 reviews (each CV fold). The shipped model trains on all 600, so it should be about as good as or slightly better than the cross-validation figures. I have no score on a separate hand-checked set, so treat 91 to 92% theme and 89% sentiment as estimates for similar data, not a promise.
+How I chose C=5. I tried a few values with the same 5-fold cross-validation I report, so the scores above are slightly optimistic. A check across C = 0.5 to 20 (check_c.py) gave theme accuracy between 89.83% and 92.00%, so the result is not very sensitive to this setting. Only the smallest value, C = 0.5, was noticeably lower; from C = 2 upward the scores are flat at about 92%.
+
+These numbers are not a promise. Another generated dataset gives different scores (the keyword baseline and the models both moved by a few points), and the hidden test uses reviews I have not seen. Treat 91 to 92% theme accuracy as an estimate, with a realistic range of about 88 to 92%.
 
 ## 6. Where it goes wrong
 
