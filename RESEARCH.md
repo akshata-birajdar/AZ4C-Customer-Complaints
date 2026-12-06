@@ -79,3 +79,6 @@ I did **not** run a separate test per problem type. The scores above are overall
 - **Two problems in one review.** The rule is "the one complained about first and most". The model has no notion of order, only which words are strongly linked to a theme, so it can pick the second problem.
 - **Borderline sentiment** ("a little late but ok") is a coin flip even for people, and noisy intern labels make it worse.
 - **Small classes.** `rude_staff` (39 labelled) and `late_delivery` (51) have the fewest examples. `class_weight="balanced"` helps, but these are the themes most likely to be wrong.
+- **Theme and sentiment can disagree.** The two models are independent, so a review could get a problem theme and
+a positive sentiment. I checked this with 5-fold cross-validation (`check_consistency.py`): it happened for 1 of 600 reviews, and forcing "positive means other" changed theme accuracy by 0.2 points and the report counts not at all, so I did not add the rule. In the weekly report, 288 of the 328 reviews counted were correct (341 are
+truly negative problem reviews), so counts are a little low and some are filed under the wrong theme.
