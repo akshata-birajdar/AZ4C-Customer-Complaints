@@ -127,7 +127,6 @@ It also generates a weekly report showing the top three negative complaint theme
 ### 2. Technology Used
 
 - Python
-- Pandas
 - Scikit-learn
 - TF-IDF Vectorizer
 - Logistic Regression
@@ -192,7 +191,7 @@ Detailed experimental results are available in `RESEARCH.md`.
 
 ### 5. Challenges and How I Solved Them
 
-- **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. I used TF-IDF features to help the model learn from different word patterns.
+- - **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. My model does not handle these in any special way: TF-IDF with word pairs only learns the spellings it sees in the 600 labelled reviews. I did not measure how well it handles typos, Hinglish or sarcasm separately, so I treat them as known weaknesses .
 - **Multiple complaints:** The assignment requires selecting the main complaint. I followed the assignment's rule of prioritising the problem complained about first and most.
 - **Weekly filtering:** I implemented date-based filtering to include the seven-day reporting period.
 - **Reliable output:** I added custom tests for empty input, weekly filtering, existing labels, sorting, and other important cases.
