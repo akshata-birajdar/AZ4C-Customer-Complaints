@@ -307,3 +307,45 @@ def test_classify_without_csv_or_saved_model_explains_what_to_do(monkeypatch):
             classify(["anything"])
     finally:
         classifier._get_models.cache_clear()
+
+
+
+
+def test_weekly_report_tidies_labels_and_dates():
+    """Labels like ' Late_Delivery ' and dates with a time are accepted."""
+    reviews = [
+        {"date": "2026-10-05 12:30", "text": "late one", "theme": " Late_Delivery ", "sentiment": "NEGATIVE"},
+    ]
+    assert weekly_report(reviews, "2026-10-05") == [
+        {"theme": "late_delivery", "count": 1, "example": "late one"}
+    ]
+
+
+def test_weekly_report_skips_reviews_it_cannot_read():
+    """A missing date, a bad date or a missing text skips that review; the rest still count."""
+    reviews = [
+        {"text": "no date", "theme": "price", "sentiment": "negative"},
+        {"date": "not a date", "text": "bad date", "theme": "price", "sentiment": "negative"},
+        {"date": "2026-10-06", "theme": "price", "sentiment": "negative"},
+        {"date": "2026-10-06", "text": "good one", "theme": "price", "sentiment": "negative"},
+    ]
+    assert weekly_report(reviews, "2026-10-05") == [
+        {"theme": "price", "count": 1, "example": "good one"}
+    ]
+
+
+def test_weekly_report_asks_the_model_when_a_saved_label_is_invalid(monkeypatch):
+    """An unknown theme such as 'tasty' is not trusted, so classify() decides both labels."""
+    def fake(texts):
+        return [{"theme": "cold_food", "sentiment": "negative"} for _ in texts]
+
+    monkeypatch.setattr("reviews.classifier.classify", fake)
+    reviews = [{"date": "2026-10-05", "text": "bad label", "theme": "tasty", "sentiment": "negative"}]
+    assert weekly_report(reviews, "2026-10-05") == [
+        {"theme": "cold_food", "count": 1, "example": "bad label"}
+    ]
+
+
+def test_weekly_report_rejects_a_bad_week_start():
+    with pytest.raises(ValueError):
+        weekly_report([], "next monday")

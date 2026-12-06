@@ -1,4 +1,3 @@
-
 """Theme and sentiment for TiffinRocket reviews, and the weekly report.
 
 Write `classify` and `weekly_report` so they do exactly what their docstrings say.
@@ -139,89 +138,84 @@ def classify(texts: list[str]) -> list[dict]:
     return results
 
 
-def weekly_report(reviews: list[dict], week_start: str) -> list[dict]:
-    """Return the top three negative complaint themes for a week."""
+def _clean_label(value, allowed):
+    """Tidy a saved label (trim spaces, lower case). Return None if it is not an allowed label."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip().lower()
+    return value if value in allowed else None
 
-    start = date.fromisoformat(week_start)
+
+def _parse_date(value):
+    """Read 'YYYY-MM-DD'. Text after the date, such as a time, is ignored. Return None if unreadable."""
+    try:
+        return date.fromisoformat(str(value).strip()[:10])
+    except ValueError:
+        return None
+
+
+def weekly_report(reviews: list[dict], week_start: str) -> list[dict]:
+    """Return the top three negative complaint themes for a week.
+
+    The week is seven days, starting on week_start. A saved label is used only
+    when both theme and sentiment are valid after tidying; otherwise the model
+    predicts both. Reviews with no readable date or no text are skipped.
+    """
+    start = _parse_date(week_start)
+    if start is None:
+        raise ValueError(f"week_start must look like YYYY-MM-DD, got {week_start!r}")
     end = start + timedelta(days=6)
 
-    # Select reviews belonging to the requested seven-day period.
+    # Select reviews in the seven-day period, with tidied saved labels.
     selected = []
 
     for index, review in enumerate(reviews):
-        review_date = date.fromisoformat(review["date"])
+        review_date = _parse_date(review.get("date"))
+        text = review.get("text")
+
+        if review_date is None or not isinstance(text, str) or not text.strip():
+            continue
 
         if start <= review_date <= end:
-            selected.append((index, review, review_date))
+            theme = _clean_label(review.get("theme"), THEMES)
+            sentiment = _clean_label(review.get("sentiment"), SENTIMENTS)
+            selected.append((index, text, review_date, theme, sentiment))
 
-    # Find reviews that do not already have both labels.
-    missing = [
-        (index, review, review_date)
-        for index, review, review_date in selected
-        if not (review.get("theme") and review.get("sentiment"))
-    ]
-
-    # Classify only reviews with missing labels.
-    predictions = classify([
-        review["text"]
-        for _, review, _ in missing
-    ])
-
-    # Match each prediction to its original review.
+    # Reviews without two valid saved labels go to the model.
+    missing = [item for item in selected if item[3] is None or item[4] is None]
+    predictions = classify([item[1] for item in missing]) if missing else []
     prediction_by_index = {
-        index: prediction
-        for (index, _, _), prediction in zip(missing, predictions)
+        item[0]: prediction for item, prediction in zip(missing, predictions)
     }
 
     grouped = {}
 
-    for index, review, review_date in selected:
-
-        # Use existing labels when both are available.
-        if review.get("theme") and review.get("sentiment"):
-            theme = review["theme"]
-            sentiment = review["sentiment"]
-
-        # Otherwise, use the model's predictions.
-        else:
+    for index, text, review_date, theme, sentiment in selected:
+        if theme is None or sentiment is None:
             prediction = prediction_by_index[index]
             theme = prediction["theme"]
             sentiment = prediction["sentiment"]
 
-        # Count only negative complaints.
-        # Ignore the "other" theme.
+        # Count only negative complaints, and ignore the "other" theme.
         if sentiment != "negative" or theme == "other":
             continue
 
+        order = (review_date, index)
+
         if theme not in grouped:
-            grouped[theme] = {
-                "count": 0,
-                "example": review["text"],
-                "earliest": (review_date, index)
-            }
+            grouped[theme] = {"count": 0, "example": text, "earliest": order}
 
         grouped[theme]["count"] += 1
 
         # Keep the earliest review as the example.
-        current_order = (review_date, index)
+        if order < grouped[theme]["earliest"]:
+            grouped[theme]["earliest"] = order
+            grouped[theme]["example"] = text
 
-        if current_order < grouped[theme]["earliest"]:
-            grouped[theme]["earliest"] = current_order
-            grouped[theme]["example"] = review["text"]
+    # Highest count first; ties are sorted alphabetically by theme.
+    ranked = sorted(grouped.items(), key=lambda item: (-item[1]["count"], item[0]))
 
-    # Sort by count (highest first).
-    # If counts are equal, sort alphabetically by theme.
-    ranked = sorted(
-        grouped.items(),
-        key=lambda item: (-item[1]["count"], item[0])
-    )
-
-    # Return only the top three themes.
     return [
-        {
-            "theme": theme,
-            "count": details["count"],
-            "example": details["example"]
-        }
+        {"theme": theme, "count": details["count"], "example": details["example"]}
         for theme, details in ranked[:3]
     ]
