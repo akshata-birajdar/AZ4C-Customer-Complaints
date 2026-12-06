@@ -66,9 +66,15 @@ Only in experiment D, and only as pseudo-labelled extra training data (404 of 94
 ## 5. The final model versus the experiments
 
 The scores above come from models trained on 450 reviews (split) or 480 reviews (each CV fold). The shipped model trains on all 600, so it should be about as good as or slightly better than the cross-validation figures. I have no score on a separate hand-checked set, so treat 91 to 92% theme and 89% sentiment as estimates for similar data, not a promise.
-How I chose C=5. I tried a few values with the same 5-fold cross-validation I report, so the scores above are slightly optimistic. A check across C = 0.5 to 20 (check_c.py) gave theme accuracy between 89.83% and 92.00%, so the result is not very sensitive to this setting. Only the smallest value, C = 0.5, was noticeably lower; from C = 2 upward the scores are flat at about 92%.
 
-These numbers are not a promise. Another generated dataset gives different scores (the keyword baseline and the models both moved by a few points), and the hidden test uses reviews I have not seen. Treat 91 to 92% theme accuracy as an estimate, with a realistic range of about 88 to 92%.
+**How I chose `C=5`.** I tried a few values with the same 5-fold cross-validation I report, so the scores above are
+slightly optimistic. A check across C = 0.5 to 20 (`check_c.py`) gave theme accuracy between 89.83% and 92.00%.
+Only the smallest value, C = 0.5, was noticeably lower; from C = 2 upward the scores are flat at about 92%, so the
+result does not depend on a lucky setting.
+
+**These numbers are not a promise.** The five folds alone varied by about ±2.3 points on theme, and the hidden
+test uses reviews I have not seen. I treat 91 to 92% theme accuracy as an estimate, with a realistic range of
+roughly 89 to 94%.
 
 ## 6. Where it goes wrong
 
@@ -79,6 +85,18 @@ I did **not** run a separate test per problem type. The scores above are overall
 - **Two problems in one review.** The rule is "the one complained about first and most". The model has no notion of order, only which words are strongly linked to a theme, so it can pick the second problem.
 - **Borderline sentiment** ("a little late but ok") is a coin flip even for people, and noisy intern labels make it worse.
 - **Small classes.** `rude_staff` (39 labelled) and `late_delivery` (51) have the fewest examples. `class_weight="balanced"` helps, but these are the themes most likely to be wrong.
-- **Theme and sentiment can disagree.** The two models are independent, so a review could get a problem theme and
-a positive sentiment. I checked this with 5-fold cross-validation (`check_consistency.py`): it happened for 1 of 600 reviews, and forcing "positive means other" changed theme accuracy by 0.2 points and the report counts not at all, so I did not add the rule. In the weekly report, 288 of the 328 reviews counted were correct (341 are
-truly negative problem reviews), so counts are a little low and some are filed under the wrong theme.
+- **Theme and sentiment can disagree.** The two models are independent, so a review could get a problem theme
+  and a positive sentiment. I checked this with 5-fold cross-validation (`check_consistency.py`): it happened
+  for 1 of 600 reviews, and forcing "positive means other" changed theme accuracy by 0.2 points and the report
+  counts not at all, so I did not add the rule. In the weekly report, 288 of the 328 reviews counted were
+  correct (341 are truly negative problem reviews), so counts are a little low and some are filed under the
+  wrong theme.
+
+- **Noisy labels.** I trained on the intern's labels without correcting them. To see how noisy they are, I used
+  5-fold cross-validation, so each prediction comes from a model that never saw that review
+  (`check_labels.py`). The model disagrees with the theme label for 49 of 600 reviews, and for 17 of them it is
+  at least 60% confident. I read all 17 by hand: 11 looked like wrong intern labels (for example praise labelled
+  `price`, or "Thanda" labelled `app_issue`), 4 were model mistakes (mostly two-problem reviews where the model
+  picked the second problem), and 2 were unclear. So accuracy figures measured against these labels slightly
+  understate the model's real accuracy. I did not correct any labels, and this is a hand check of the most
+  confident cases only, not an estimate of the noise in all 600.
