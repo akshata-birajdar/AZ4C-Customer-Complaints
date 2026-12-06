@@ -3,6 +3,8 @@
 These sit beside the starter tests in test_sample.py. They do not replace them.
 """
 
+import pytest
+
 from reviews import SENTIMENTS, THEMES, classify, weekly_report
 
 
@@ -14,32 +16,40 @@ def test_classify_empty_input():
     assert classify([]) == []
 
 
-def test_classify_hinglish_complaints():
-    """Hinglish complaints still get one valid label each.
+@pytest.mark.parametrize(
+    ("text", "theme", "sentiment"),
+    [
+        ("rider ne badtameezi ki", "rude_staff", "negative"),
+        ("khana bilkul thanda tha", "cold_food", "negative"),
+        ("bahut mehenga hai", "price", "negative"),
+        ("great, only 90 minutes late", "late_delivery", "negative"),
+        ("Loved the biryani", "other", "positive"),
+        ("average taste will see next time", "other", "neutral"),
+    ],
+)
+def test_classify_known_phrases(text, theme, sentiment):
+    """Each phrase has one expected theme and one expected sentiment.
 
-    "bahut mehenga hai" means the order was too expensive.
     "rider ne badtameezi ki" means the rider was rude.
-    Informal Hindi-English can be easy to misread, so the test checks that
-    each result is a real theme and a real sentiment, and does not demand
-    one exact pair.
+    "khana bilkul thanda tha" means the food was completely cold.
+    "bahut mehenga hai" means the order was too expensive.
+    "great, only 90 minutes late" starts with praise, but the customer
+    means the order was late, so the sentiment is negative.
+    "Loved the biryani" is praise, so the theme is other and the
+    sentiment is positive. "average taste will see next time" is neither
+    praise nor a complaint, so it is other and neutral.
     """
-    texts = ["bahut mehenga hai", "rider ne badtameezi ki"]
-    got = classify(texts)
-
-    assert len(got) == len(texts)
-    for item in got:
-        assert item["theme"] in THEMES
-        assert item["sentiment"] in SENTIMENTS
+    assert classify([text]) == [{"theme": theme, "sentiment": sentiment}]
 
 
-def test_classify_sarcasm():
-    """A sarcastic review still returns one valid theme and one valid sentiment.
+def test_classify_very_short_review_is_a_valid_label():
+    """A very short review such as "ok" still returns one real label pair.
 
-    "great, only 90 minutes late" opens with praise, then names a long delay.
-    That mix can look positive to the model, so this test does not require
-    one exact label.
+    There is not enough text to demand one exact theme or sentiment.
+    The result only has to be a theme from the list and a sentiment
+    from the list.
     """
-    got = classify(["great, only 90 minutes late"])
+    got = classify(["ok"])
 
     assert len(got) == 1
     assert got[0]["theme"] in THEMES
@@ -59,22 +69,6 @@ def test_classify_two_problems_picks_one_main_complaint():
     assert len(got) == 1
     assert got[0]["theme"] in {"cold_food", "rude_staff"}
     assert got[0]["sentiment"] == "negative"
-
-
-def test_classify_positive_and_neutral_reviews():
-    """Praise and a middling review each get one valid label.
-
-    "Loved the biryani" is praise. "average taste will see next time" is
-    neither strong praise nor a complaint. Short lines are easy to misread,
-    so the exact sentiment is not locked here.
-    """
-    texts = ["Loved the biryani", "average taste will see next time"]
-    got = classify(texts)
-
-    assert len(got) == len(texts)
-    for item in got:
-        assert item["theme"] in THEMES
-        assert item["sentiment"] in SENTIMENTS
 
 
 def test_weekly_report_ignores_positive_and_neutral_reviews():
@@ -177,6 +171,54 @@ def test_weekly_report_ignores_reviews_outside_the_seven_days():
         {"theme": "cold_food", "count": 1, "example": "first day"},
         {"theme": "rude_staff", "count": 1, "example": "seventh day"},
     ]
+
+
+@pytest.mark.parametrize("theme_count", [1, 4, 6])
+def test_weekly_report_returns_at_most_three_items(theme_count):
+    """The report never lists more than three themes.
+
+    One complaint stays as one row. Four or six different complaints in the
+    same week still come back as at most three rows.
+    """
+    themes = [
+        "late_delivery",
+        "cold_food",
+        "wrong_item",
+        "rude_staff",
+        "price",
+        "app_issue",
+    ]
+    reviews = [
+        {
+            "date": f"2026-10-{5 + index:02d}",
+            "text": theme,
+            "theme": theme,
+            "sentiment": "negative",
+        }
+        for index, theme in enumerate(themes[:theme_count])
+    ]
+
+    assert len(weekly_report(reviews, "2026-10-05")) <= 3
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        [],
+        [
+            {"date": "2026-10-04", "text": "day before", "theme": "price", "sentiment": "negative"},
+            {"date": "2026-10-12", "text": "day after", "theme": "cold_food", "sentiment": "negative"},
+        ],
+    ],
+    ids=["no reviews", "reviews outside the week"],
+)
+def test_weekly_report_empty_when_no_review_is_in_the_week(reviews):
+    """The report is empty when the week has no reviews to count.
+
+    That covers a completely empty list, and a list whose reviews all fall
+    on the day before the week or the day after it.
+    """
+    assert weekly_report(reviews, "2026-10-05") == []
 
 
 def test_weekly_report_uses_existing_labels_without_reclassification(monkeypatch):

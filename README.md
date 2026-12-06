@@ -191,7 +191,7 @@ Detailed experimental results are available in `RESEARCH.md`.
 
 ### 5. Challenges and How I Solved Them
 
-- - **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. My model does not handle these in any special way: TF-IDF with word pairs only learns the spellings it sees in the 600 labelled reviews. I did not measure how well it handles typos, Hinglish or sarcasm separately, so I treat them as known weaknesses .
+- **Messy customer reviews:** Reviews contain spelling mistakes, short expressions, emojis, and Hinglish. My model does not handle these in any special way: TF-IDF with word pairs only learns the spellings it sees in the 600 labelled reviews. I did not measure how well it handles typos, Hinglish or sarcasm separately, so I treat them as known weaknesses.
 - **Multiple complaints:** The assignment requires selecting the main complaint. I followed the assignment's rule of prioritising the problem complained about first and most.
 - **Weekly filtering:** I implemented date-based filtering to include the seven-day reporting period.
 - **Reliable output:** I added custom tests for empty input, weekly filtering, existing labels, sorting, and other important cases.
@@ -208,10 +208,10 @@ With more time, I would:
 
 ### 7. Testing
 
-The project currently passes all 14 tests:
+The project currently passes all 23 test cases:
 
 - 4 original starter tests.
-- 10 additional custom tests.
+- 19 custom test cases (11 test functions, some of them parametrized).
 
 Run them using:
 
