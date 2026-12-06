@@ -220,16 +220,31 @@ With more time, I would:
 
 ### 7. Testing
 
-The project currently passes all 27 test cases:
+The project currently passes all 32 tests:
 
-- 4 original starter tests.
-- 23 custom test cases (14 test functions, some of them parametrized). They cover empty input, sarcasm, Hinglish, misspellings, two-problem reviews, weekly filtering and ordering, existing labels, and the saved-model fallback.
+- 4 starter tests.
+- 28 custom tests (some are parametrized). They cover empty input, sarcasm, Hinglish, misspellings, two-problem
+  reviews, weekly filtering and ordering, saved labels, messy labels and dates (`" Late_Delivery "`, a date with a
+  time, a missing date), invalid saved labels, the saved-model fallback and a broken model file.
 
-Run them using:
+The tests that call the trained model assert exact answers for a few phrases. A model trained on another
+generated dataset can get one borderline phrase different, so I treat those as a sanity check, not a guarantee.
 
 ```bash
 python -m pytest -v
 ```
+### 7b. Extra scripts
+
+| File | What it does |
+| --- | --- |
+| `generate_weekly_report.py` | Prints the weekly report for every week in the data |
+| `research_experiment.py` | Reproduces every number in `RESEARCH.md` (methods A to D) |
+| `keyword_baseline.py` | Method A, hand-written keyword rules |
+| `explore_data.py` | Quick look at the data (label counts, lengths) |
+| `train_model.py` | Saves `models/classifier.joblib`, the fallback copy |
+| `check_c.py` | How much accuracy changes with the logistic regression setting `C` |
+| `check_consistency.py` | How often the theme and sentiment models contradict each other |
+| `check_labels.py` | Lists reviews where the model confidently disagrees with the intern's label |
 
 ### 8. AI Tools Usage
 
